@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign Up Center | Surfer Trading</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
+        <h1 class="text-3xl font-black mb-2 text-center">Sign Up Center</h1>
+        <p class="text-slate-400 mb-6 text-center">Create your account with your own email.</p>
+
+        <form id="signUpForm" class="space-y-4">
+            <div>
+                <label class="block text-sm font-semibold text-slate-300 mb-1">Email</label>
+                <input id="email" type="email" required class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-indigo-500 outline-none" placeholder="you@example.com">
+            </div>
+            <div>
+                <label class="block text-sm font-semibold text-slate-300 mb-1">Password</label>
+                <input id="password" type="password" required class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-indigo-500 outline-none" placeholder="At least 6 characters">
+            </div>
+
+            <button id="createBtn" type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold transition-colors">
+                Create Account
+            </button>
+        </form>
+
+        <p id="message" class="mt-4 text-sm text-center"></p>
+
+        <div class="mt-6 flex items-center justify-between">
+            <a href="signin.html" class="text-indigo-400 hover:underline text-sm">Back to Sign In</a>
+            <a href="index.html" class="text-indigo-400 hover:underline text-sm">Home</a>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('signUpForm');
+        const createBtn = document.getElementById('createBtn');
+        const message = document.getElementById('message');
+
+        function showMessage(text, ok) {
+            message.textContent = text;
+            message.className = `mt-4 text-sm text-center ${ok ? 'text-emerald-400' : 'text-red-400'}`;
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            createBtn.disabled = true;
+            createBtn.textContent = 'Creating...';
+
+            const payload = {
+                email: document.getElementById('email').value.trim(),
+                password: document.getElementById('password').value
+            };
+
+            try {
+                const res = await fetch('/api/signup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+
+                if (!res.ok) {
+                    showMessage(data.error || 'Account creation failed', false);
+                    return;
+                }
+
+                showMessage('Account created successfully. Redirecting to home...', true);
+                setTimeout(() => {
+                    window.location.href = 'index.html';
+                }, 1000);
+            } catch (_) {
+                showMessage('Server connection failed. Run: npm start', false);
+            } finally {
+                createBtn.disabled = false;
+                createBtn.textContent = 'Create Account';
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Page | Surfer Trading</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 p-6">
+    <div class="max-w-5xl mx-auto">
+        <div class="flex items-center justify-between mb-6">
+            <h1 class="text-3xl font-black">Admin Page</h1>
+            <a href="index.html" class="text-indigo-400 hover:underline">Back Home</a>
+        </div>
+        <p class="text-slate-400 mb-6">Manage user accounts (admin only).</p>
+        <p id="message" class="mb-4 text-sm"></p>
+        <div id="list" class="space-y-4"></div>
+    </div>
+
+    <script>
+        const message = document.getElementById('message');
+        const list = document.getElementById('list');
+
+        function showMessage(text, ok) {
+            message.textContent = text;
+            message.className = `mb-4 text-sm ${ok ? 'text-emerald-400' : 'text-red-400'}`;
+        }
+
+        function userCard(user) {
+            return `
+                <div class="border border-slate-800 rounded-2xl p-4 bg-slate-900">
+                    <div class="flex items-center justify-between gap-4 mb-3">
+                        <div>
+                            <div class="font-semibold">${user.email}</div>
+                            <div class="text-xs text-slate-400">Role: ${user.role} | ${user.signedIn ? 'Signed In' : 'Offline'} | ${user.banned ? 'Banned' : 'Active'}</div>
+                        </div>
+                        ${user.photo ? `<img src="${user.photo}" alt="user" class="w-10 h-10 rounded-full object-cover border border-slate-700">` : ''}
+                    </div>
+                    <div class="grid md:grid-cols-2 gap-3">
+                        <input data-name="${user.email}" value="${(user.name || '').replace(/"/g, '&quot;')}" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" />
+                        <input data-photo="${user.email}" value="${(user.photo || '').replace(/"/g, '&quot;')}" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700" placeholder="Photo URL" />
+                    </div>
+                    <div class="flex gap-3 mt-3">
+                        <button data-save="${user.email}" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold">Save</button>
+                        <button data-ban="${user.email}" data-banned="${user.banned ? '1' : '0'}" class="px-4 py-2 rounded-lg ${user.role === 'admin' ? 'bg-slate-700 cursor-not-allowed' : (user.banned ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-amber-600 hover:bg-amber-500')} font-semibold" ${user.role === 'admin' ? 'disabled' : ''}>
+                            ${user.banned ? 'Unban' : 'Ban'}
+                        </button>
+                        <button data-delete="${user.email}" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 font-semibold ${user.role === 'admin' ? 'opacity-50 cursor-not-allowed' : ''}" ${user.role === 'admin' ? 'disabled' : ''}>Delete</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function parseResponse(res) {
+            try {
+                return await res.json();
+            } catch (_) {
+                return {};
+            }
+        }
+
+        async function loadUsers() {
+            try {
+                showMessage('Loading users...', true);
+                const auth = await fetch('/api/auth-status', { credentials: 'include' });
+                const authData = await parseResponse(auth);
+                if (!authData.signedIn) {
+                    window.location.href = 'signin.html';
+                    return;
+                }
+                const isAdmin = authData.role === 'admin' || authData.user === 'admin@surfer.com';
+                if (!isAdmin) {
+                    showMessage('Only admin can open this page.', false);
+                    list.innerHTML = '';
+                    return;
+                }
+
+                const res = await fetch('/api/admin/users', { credentials: 'include' });
+                const data = await parseResponse(res);
+                if (!res.ok) {
+                    showMessage(data.error || `Could not load users (HTTP ${res.status})`, false);
+                    return;
+                }
+                list.innerHTML = data.users.map(userCard).join('');
+                if (!data.users.length) {
+                    list.innerHTML = '<div class="text-slate-400">No users found.</div>';
+                }
+                showMessage('Admin page ready.', true);
+            } catch (_) {
+                showMessage('Server connection failed.', false);
+            }
+        }
+
+        list.addEventListener('click', async (e) => {
+            const saveEmail = e.target.getAttribute('data-save');
+            const banEmail = e.target.getAttribute('data-ban');
+            const deleteEmail = e.target.getAttribute('data-delete');
+
+            if (saveEmail) {
+                const nameInput = list.querySelector(`[data-name="${saveEmail}"]`);
+                const photoInput = list.querySelector(`[data-photo="${saveEmail}"]`);
+                try {
+                    const res = await fetch(`/api/admin/users/${encodeURIComponent(saveEmail)}`, {
+                        method: 'PUT',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name: nameInput.value.trim(), photo: photoInput.value.trim() })
+                    });
+                    const data = await parseResponse(res);
+                    showMessage(res.ok ? 'User updated.' : (data.error || 'Update failed'), res.ok);
+                    if (res.ok) loadUsers();
+                } catch (_) {
+                    showMessage('Server connection failed.', false);
+                }
+            }
+
+            if (deleteEmail) {
+                if (!confirm(`Delete ${deleteEmail}?`)) return;
+                try {
+                    const res = await fetch(`/api/admin/users/${encodeURIComponent(deleteEmail)}`, { method: 'DELETE', credentials: 'include' });
+                    const data = await parseResponse(res);
+                    showMessage(res.ok ? 'User deleted.' : (data.error || 'Delete failed'), res.ok);
+                    if (res.ok) loadUsers();
+                } catch (_) {
+                    showMessage('Server connection failed.', false);
+                }
+            }
+
+            if (banEmail) {
+                const currentlyBanned = e.target.getAttribute('data-banned') === '1';
+                try {
+                    const res = await fetch(`/api/admin/users/${encodeURIComponent(banEmail)}/ban`, {
+                        method: 'PATCH',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ banned: !currentlyBanned })
+                    });
+                    const data = await parseResponse(res);
+                    showMessage(res.ok ? data.message : (data.error || 'Ban action failed'), res.ok);
+                    if (res.ok) loadUsers();
+                } catch (_) {
+                    showMessage('Server connection failed.', false);
+                }
+            }
+        });
+
+        loadUsers();
+    </script>
+</body>
+</html>
